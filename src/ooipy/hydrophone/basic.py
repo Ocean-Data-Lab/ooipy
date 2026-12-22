@@ -451,24 +451,27 @@ class HydrophoneData(Trace):
 
             df_ref = hyd_df.loc[hyd_df["referenceDesignator"] == ref]
 
+            # An empty endTime marks the open-ended (currently deployed) deployment.
+            open_ended = df_ref["endTime"].isna()
+
             df_start = df_ref.loc[
                 (df_ref["startTime"] < self.stats.starttime)
-                & (df_ref["endTime"] > self.stats.starttime)
+                & (open_ended | (df_ref["endTime"] > self.stats.starttime))
             ]
 
             df_end = df_ref.loc[
                 (df_ref["startTime"] < self.stats.endtime)
-                & (df_ref["endTime"] > self.stats.endtime)
+                & (open_ended | (df_ref["endTime"] > self.stats.endtime))
             ]
 
-            if df_start.index.to_numpy() == df_end.index.to_numpy():
-                idx = df_start.index.to_numpy()
-                asset_ID = df_start["assetID"][int(idx)]
-            elif (len(df_start) == 0) | (len(df_end) == 0):
-                """^ covers case where currently deployed hydrophone is the
-                one that is used in data segment.
-                """
-                asset_ID = df_ref["assetID"][df_ref.index.to_numpy()[-1]]
+            if len(df_start) == 1 and df_start.index.equals(df_end.index):
+                asset_ID = df_start["assetID"].iloc[0]
+            elif len(df_start) != 1 or len(df_end) != 1:
+                raise Exception(
+                    f"No single {ref} deployment covers the data window "
+                    f"{self.stats.starttime} to {self.stats.endtime}; the calibration "
+                    "asset ID cannot be determined."
+                )
             else:
                 raise Exception(
                     "Hydrophone Data involves multiple" "deployments. Feature to be added later"
